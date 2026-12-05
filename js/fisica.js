@@ -190,6 +190,8 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         o.wy -= (1.5 * rn * nx) / R;
         o.wx += (1.5 * rn * ny) / R;
         if (ev.primeiro !== null) ev.tabela = true;
+        // onde a branca bate na tabela antes de tocar em bola (a mira para aqui)
+        if (o.n === 0 && ev.primeiro === null && !ev.tabelaBranca) ev.tabelaBranca = { x: o.x, y: o.y };
         som('t', -vn);
       }
     }

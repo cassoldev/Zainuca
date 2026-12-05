@@ -389,10 +389,13 @@ function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
   const q = r.quadros;
   const cor = (a) => `rgba(244,239,226,${a})`;
   ctx.lineWidth = 1.5;
-  if (alvo < 0) { // não acerta bola nenhuma: mostra a branca andando (com as tabelas)
+  // Bateu na tabela antes de qualquer bola (ou não bate em nada): mostra só até a tabela e um pedaço da volta.
+  // Antes a linha ia reta até a bola que a branca só pegava na volta e parecia "grudar" nela.
+  const tb = r.ev.tabelaBranca;
+  if (alvo < 0 || tb) {
     ctx.setLineDash([6, 5]);
     ctx.strokeStyle = cor(alfa);
-    trilha(ctx, q, 0, 0, 200);
+    trilha(ctx, q, 0, 0, tb ? Math.hypot(tb.x - c.x, tb.y - c.y) + 40 : 200);
     ctx.setLineDash([]);
     return;
   }
