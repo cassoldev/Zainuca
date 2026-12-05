@@ -7,7 +7,7 @@ const outro = (g) => (g === 'lisas' ? 'listradas' : 'lisas');
 
 export function novo(n) {
   return {
-    n, partida: Math.random().toString(36).slice(2, 8), vez: 0, fase: 'mira', grupos: [null, null], bolas: arrumar(), abertura: true,
+    n, partida: Math.random().toString(36).slice(2, 8), vez: 0, fase: 'mira', grupos: [null, null], divida: [0, 0], bolas: arrumar(), abertura: true,
     bolaNaMao: true, cozinha: true, vencedor: null, ultima: null, id: 0,
     msg: 'Saída: arraste a branca atrás da linha, se quiser, e quebre.',
   };
@@ -70,7 +70,7 @@ function julgar(s, seat, antes, ev, nomes) {
   }
 
   if (ev.cacapadas.includes(8)) {
-    if (s.abertura) recolocarOito(s);
+    if (s.abertura) recolocar(s, 8);
     else {
       const ganhou = !falta && meu && restavam === 0;
       s.fase = 'fim';
@@ -90,30 +90,45 @@ function julgar(s, seat, antes, ev, nomes) {
   const ditas = caidas.length ? `Caiu: ${caidas.join(', ')}. ` : '';
   const proximo = (s.vez + 1) % s.n;
   const proxNome = nomes[proximo] ?? `Jogador ${proximo + 1}`;
+  // Castigo (regra da mesa do usuário): cada falta paga uma bola do próprio grupo de volta para a mesa.
+  // Sem bola para pagar (nada encaçapado ou mesa aberta), fica devendo e paga quando encaçapar.
+  if (falta) s.divida[t] += 1;
+  const pagas = [];
+  while (s.divida[t] > 0 && g) {
+    const b = s.bolas.filter((x) => x.fora && grupoDe(x.n) === g).sort((a, c) => a.n - c.n)[0];
+    if (!b) break;
+    recolocar(s, b.n);
+    pagas.push(b.n);
+    s.divida[t] -= 1;
+  }
+  const castigo = (pagas.length ? ` ${quemJoga} pagou a ${pagas.join(' e a ')}.` : '')
+    + (s.divida[t] ? ` ${quemJoga} fica devendo ${s.divida[t]} bola${s.divida[t] > 1 ? 's' : ''}.` : '');
   if (falta) {
     s.cozinha = s.abertura; // falta na saída: bola na mão atrás da linha
     s.vez = proximo;
     s.bolaNaMao = true;
     if (ev.cacapadas.includes(0)) s.bolas[0].fora = true;
-    s.msg = `${ditas}Falta de ${quemJoga}: ${falta}. Bola na mão para ${proxNome}.`;
+    s.msg = `${ditas}Falta de ${quemJoga}: ${falta}.${castigo} Bola na mão para ${proxNome}.`;
   } else {
     s.cozinha = false;
     s.bolaNaMao = false;
     if (acertou) s.msg = `${ditas}${quemJoga} continua.`;
     else { s.vez = proximo; s.msg = `${ditas}Vez de ${proxNome}.`; }
     if (g && !meu) s.msg = `${quemJoga} fica com as ${g}. ` + s.msg;
+    s.msg += castigo;
   }
   if (s.abertura && ev.cacapadas.includes(8)) s.msg = 'A 8 caiu na saída e voltou para a marca. ' + s.msg;
   s.abertura = false;
 }
 
-function recolocarOito(s) {
-  const oito = s.bolas.find((b) => b.n === 8);
-  const ocupado = (x) => s.bolas.some((b) => b.n !== 8 && !b.fora && (b.x - x) ** 2 + (b.y - PE.y) ** 2 < 4 * R * R);
+// Volta a bola para a marca do pé; ocupada, desliza na linha até achar lugar.
+function recolocar(s, n) {
+  const bola = s.bolas.find((b) => b.n === n);
+  const ocupado = (x) => s.bolas.some((b) => b.n !== n && !b.fora && (b.x - x) ** 2 + (b.y - PE.y) ** 2 < 4 * R * R);
   let x = PE.x;
   while (ocupado(x) && x < W - R) x += 1;
-  while (ocupado(x) && x > R) x -= 1;
-  Object.assign(oito, { x, y: PE.y, fora: false });
+  if (ocupado(x)) for (x = PE.x; ocupado(x) && x > R; x -= 1);
+  Object.assign(bola, { x, y: PE.y, fora: false });
 }
 
 // ---------- bot ----------

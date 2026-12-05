@@ -357,7 +357,7 @@ const AJUDA = `
     <li><b>Efeito:</b> toque na bolinha branca. Em cima a branca segue, embaixo ela volta, nos lados muda a saída da tabela.</li>
     <li><b>Bola na mão:</b> arraste a branca para onde quiser. Na saída, só atrás da linha.</li>
   </ul>
-  <p><b>Faltas</b> (dão bola na mão ao adversário): branca na caçapa; não tocar em nenhuma bola; tocar primeiro numa bola do outro grupo ou na 8 antes da hora; nenhuma bola encostar na tabela depois do toque.</p>
+  <p><b>Faltas</b> (o adversário fica com a bola na mão e quem errou <b>paga uma bola</b>: uma das suas já encaçapadas volta para a marca do pé; sem nenhuma para pagar, fica devendo e paga quando encaçapar): branca na caçapa; não tocar em nenhuma bola; tocar primeiro numa bola do outro grupo ou na 8 antes da hora; nenhuma bola encostar na tabela depois do toque.</p>
   <p><b>Perde</b> quem derrubar a 8 antes de limpar o grupo, ou com falta. A 8 que cai na saída volta para a marca. Não precisa cantar a caçapa.</p>
   <p><b>Duplas:</b> jogadores 1 e 3 contra 2 e 4; a vez gira 1, 2, 3, 4.</p>`;
 

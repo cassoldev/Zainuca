@@ -101,7 +101,7 @@ function hud() {
     if (g && !nums.length && !v.bolas.find((b) => b.n === 8).fora) nums.push(8);
     const bolas = nums.map((n) => `<i class="mini-bola${n > 8 ? ' listrada' : ''}" style="--c:${cor(n)}">${n}</i>`).join('');
     div.className = 'time' + (v.fase === 'mira' && timeDe(v.vez) === t ? ' ativo' : '') + (v.vencedor === t ? ' venceu' : '') + (timeDe(seat) === t ? ' meu' : '');
-    div.innerHTML = `<b>${esc(nomeTime(t))}</b><small>${g ? (g === 'lisas' ? 'Lisas' : 'Listradas') : 'Mesa aberta'}</small><span class="restantes">${bolas}</span>`;
+    div.innerHTML = `<b>${esc(nomeTime(t))}</b><small>${g ? (g === 'lisas' ? 'Lisas' : 'Listradas') : 'Mesa aberta'}${v.divida?.[t] ? `, deve ${v.divida[t]} bola${v.divida[t] > 1 ? 's' : ''}` : ''}</small><span class="restantes">${bolas}</span>`;
   });
   el.vez.textContent = v.fase === 'fim' ? `${nomeTime(v.vencedor)} ${v.n === 4 ? 'venceram' : 'venceu'}!`
     : v.vez === seat ? (v.bolaNaMao ? 'Sua vez, com bola na mão' : 'Sua vez') : `Vez de ${nomes[v.vez]}`;
