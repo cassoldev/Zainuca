@@ -392,7 +392,7 @@ function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
   if (alvo < 0) { // não acerta bola nenhuma: mostra a branca andando (com as tabelas)
     ctx.setLineDash([6, 5]);
     ctx.strokeStyle = cor(alfa);
-    trilha(ctx, q, 0, 0, 380);
+    trilha(ctx, q, 0, 0, 200);
     ctx.setLineDash([]);
     return;
   }
@@ -405,6 +405,16 @@ function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
   ctx.lineTo(g.x, g.y);
   ctx.stroke();
   ctx.setLineDash([]);
+  // bordas da branca no caminho: mostram por que ela pega a bola mesmo com a linha do centro passando fora
+  ctx.strokeStyle = cor(alfa * 0.3);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const lado of [-1, 1]) {
+    ctx.moveTo(c.x - d.dy * R * lado, c.y + d.dx * R * lado);
+    ctx.lineTo(g.x - d.dy * R * lado, g.y + d.dx * R * lado);
+  }
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
   ctx.strokeStyle = ok ? cor(alfa + 0.2) : 'rgba(232,90,70,.9)';
   ctx.beginPath();
   ctx.arc(g.x, g.y, R, 0, Math.PI * 2);
@@ -416,10 +426,10 @@ function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
   k -= 1;
   ctx.lineWidth = 2;
   ctx.strokeStyle = ok ? cor(alfa + 0.3) : 'rgba(232,90,70,.8)';
-  trilha(ctx, q, alvo, k, 130);
+  trilha(ctx, q, alvo, k, 70); // previsão curta: mostra o rumo, não a jogada inteira
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = cor(alfa * 0.6);
-  trilha(ctx, q, 0, k, 150);
+  trilha(ctx, q, 0, k, 60);
 }
 
 function alvoValido(n) {
