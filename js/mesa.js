@@ -421,15 +421,19 @@ function desenharFundo() {
   for (let k = 1; k < 8; k++) if (k !== 4) { losango((W * k) / 8, m); losango((W * k) / 8, H - m); }
   for (let k = 1; k < 4; k++) { losango(m, (H * k) / 4); losango(W - m, (H * k) / 4); }
   // plaquinha
-  ctx.fillStyle = '#f5c518';
+  ctx.fillStyle = '#1a120c';
   ctx.beginPath();
-  ctx.roundRect(W * 0.3125 - 52, H + 28, 104, 18, 4); // entre dois diamantes, longe da caçapa do meio
+  ctx.roundRect(W * 0.3125 - 44, H + 28, 88, 18, 4); // entre dois diamantes, longe da caçapa do meio
   ctx.fill();
-  ctx.fillStyle = '#2a1a10';
-  ctx.font = '400 11px "Alfa Slab One", Georgia, serif';
-  ctx.textAlign = 'center';
+  ctx.font = '400 12px "Alfa Slab One", Georgia, serif';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SINUCA DA ZAI', W * 0.3125, H + 37.5);
+  const zai = ctx.measureText('ZAI').width;
+  const x0 = W * 0.3125 - (zai + ctx.measureText('NUCA').width) / 2;
+  ctx.fillStyle = '#f5c518';
+  ctx.fillText('ZAI', x0, H + 37.5);
+  ctx.fillStyle = '#f6f1e4';
+  ctx.fillText('NUCA', x0 + zai, H + 37.5);
   // faixa escura sob as tabelas: aparece nas bocas das caçapas
   ctx.fillStyle = '#0f3a27';
   ctx.fillRect(-F, -F, W + 2 * F, H + 2 * F);

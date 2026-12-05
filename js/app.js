@@ -333,7 +333,7 @@ function renderJogo(e) {
     mostrar('jogo');
     jogo.dataset.montado = '1';
     jogo.innerHTML = `
-      <header><h2>Sinuca da <span>ZAI</span> <small>${esc(e.codigo)}</small></h2>
+      <header><h2><span>Zai</span>nuca <small>${esc(e.codigo)}</small></h2>
         <div class="barra"><button class="mini" data-som>${mudo() ? 'Som: off' : 'Som: on'}</button><button class="mini" data-ajuda>Ajuda</button><button class="mini" data-sair>Sair</button></div></header>
       <div id="mesa"></div>
       <div id="fim" class="linha centro"></div>`;
