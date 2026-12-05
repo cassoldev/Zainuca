@@ -25,6 +25,8 @@ let anim = null;
 let animChave;
 let previa = null; // branca sendo arrastada (bola na mão)
 let arrastando = false;
+const PUXE_MAX = 220; // px puxados na mesa para a força máxima
+let puxe = null; // ponto onde começou o clique-e-puxa
 let travada = false; // clique trava a mira: ir até a barra de força não tira a mira do lugar
 let minhaVezAntes = false;
 let fundo = null;
@@ -59,7 +61,7 @@ export function montar(raiz, fns) {
 }
 
 export function resetar() {
-  v = null; el = null; anim = null; esperando = false; animChave = undefined; previa = null; remota = null; forca = 0; minhaVezAntes = false;
+  v = null; el = null; anim = null; esperando = false; puxe = null; animChave = undefined; previa = null; remota = null; forca = 0; minhaVezAntes = false;
 }
 
 export function atualizar(nv, meuSeat, ns) {
@@ -172,15 +174,27 @@ function ligarEntrada() {
       cv.setPointerCapture(e.pointerId);
       return;
     }
-    if (!c.fora) { travada = true; apontar(p); }
+    if (c.fora) return;
+    // clicar e arrastar para trás: o clique mira, a distância puxada é a força
+    if (Math.hypot(p.x - c.x, p.y - c.y) > R * 2) apontar(p);
+    travada = true;
+    puxe = { ...p, id: e.pointerId }; // outro dedo/ponteiro não mexe na força
+    cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!v) return;
     const p = pos(e);
     if (arrastando) { previa = lugarDaBranca(p); return; }
+    if (puxe) { if (e.pointerId !== puxe.id) return; mudarForca(-((p.x - puxe.x) * mira.dx + (p.y - puxe.y) * mira.dy) / PUXE_MAX); return; }
     if (podeJogar() && !v.bolas[0].fora && (e.buttons || (e.pointerType === 'mouse' && !travada))) apontar(p);
   });
-  const soltar = () => {
+  const soltar = (e) => {
+    if (puxe) {
+      if (e.pointerId !== puxe.id) return;
+      puxe = null;
+      if (e.type === 'pointerup') tacar(); else mudarForca(0); // puxou nada: só fica com a mira travada
+      return;
+    }
     if (!arrastando) return;
     arrastando = false;
     if (podeJogar()) agir({ t: 'colocar', x: previa.x, y: previa.y });
@@ -223,6 +237,7 @@ function ligarEntrada() {
 }
 document.addEventListener('keydown', (e) => {
   if (!el || !podeJogar() || e.target.closest?.('input, select, dialog')) return;
+  if (e.key === 'Escape' && puxe) { puxe = null; mudarForca(0); return; } // desiste da tacada
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     girar((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 2 : 0.25));
     e.preventDefault();
