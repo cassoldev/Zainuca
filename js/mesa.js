@@ -146,7 +146,6 @@ function girar(graus, base = mira) {
   mira = { dx: base.dx * c - base.dy * s, dy: base.dx * s + base.dy * c };
   avisarMira();
 }
-const FINO = 0.03; // graus por px arrastado de lado enquanto puxa (100 px = 3 graus)
 function mudarForca(f) {
   forca = Math.min(1, Math.max(0, f));
   el.puxado.style.height = forca * 100 + '%';
@@ -192,12 +191,9 @@ function ligarEntrada() {
     if (arrastando) { previa = lugarDaBranca(p); return; }
     if (puxe) {
       if (e.pointerId !== puxe.id) return;
-      // para trás = força; para o lado = ajuste fino da mira (a mão leva a ponta de trás do taco)
+      // só a distância para trás conta: puxando, a mira fica travada
       const m0 = puxe.mira;
-      const ddx = p.x - puxe.x;
-      const ddy = p.y - puxe.y;
-      mudarForca(-(ddx * m0.dx + ddy * m0.dy) / PUXE_MAX);
-      girar(-(ddx * -m0.dy + ddy * m0.dx) * FINO, m0);
+      mudarForca(-((p.x - puxe.x) * m0.dx + (p.y - puxe.y) * m0.dy) / PUXE_MAX);
       return;
     }
     if (podeJogar() && !v.bolas[0].fora && (e.buttons || (e.pointerType === 'mouse' && !travada))) apontar(p);
