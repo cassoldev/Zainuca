@@ -23,7 +23,7 @@ const S = 22; // meia boca da caçapa do meio
 function canto(sx, sy) {
   const K = 2;
   const e = 19;
-  const sen = 0.72; // garganta = e * 2 * sen
+  const sen = 0.71; // garganta = e * 2 * sen
   const cos = Math.sqrt(1 - sen * sen);
   const u = Math.sqrt(0.5);
   const cx = sx < 0 ? -K : W + K;
@@ -37,10 +37,13 @@ function canto(sx, sy) {
     bocaH: [cx + e * (cos * ux - sen * -uy * sx * sy), cy + e * (cos * uy - sen * ux * sx * sy)],
   };
 }
+const MEIO_E = 18;
+const MEIO_SEN = 0.78;
+const MEIO_FUNDO = 16; // buraco do meio mais fundo: a boca desce inclinada, como numa mesa de verdade
 function meio(sy) {
-  const e = 19;
-  const sen = 0.84; // garganta de 32 px
-  const cy = sy < 0 ? -12 : H + 12;
+  const e = MEIO_E;
+  const sen = MEIO_SEN; // garganta = e * 2 * sen
+  const cy = sy < 0 ? -MEIO_FUNDO : H + MEIO_FUNDO;
   const dy = -sy * e * Math.sqrt(1 - sen * sen);
   return { x: W / 2, y: cy, e, r: e - 3, esq: [W / 2 - e * sen, cy + dy], dir: [W / 2 + e * sen, cy + dy] };
 }
@@ -63,7 +66,9 @@ export const TABELAS = [
   cushion(ce.bocaV, [0, C], [0, H - C], be.bocaV, 'v'),
   cushion(cd.bocaV, [W, C], [W, H - C], bd.bocaV, 'v'),
 ];
-const SEGMENTOS = TABELAS.flatMap((p) => [[p[0], p[1], E_FERRO], [p[1], p[2], E_TABELA], [p[2], p[3], E_FERRO]]);
+// [início, fim, restituição, ponta]: ponta = qual extremidade fica na borda do buraco (0 ou 1, -1 nenhuma).
+// Essa ponta não conta como obstáculo: lá a boca já desceu para dentro do buraco, e bater nela expulsava a bola.
+const SEGMENTOS = TABELAS.flatMap((p) => [[p[0], p[1], E_FERRO, 0], [p[1], p[2], E_TABELA, -1], [p[2], p[3], E_FERRO, 1]]);
 
 export const CABECA = W * 0.25; // linha de saída
 export const PE = { x: W * 0.75, y: H / 2 };
@@ -91,7 +96,7 @@ export function arrumar(rand = Math.random) {
 }
 
 // tacada: { dx, dy (direção unitária), forca 0..1, ex (efeito lateral), ey (+ segue, − puxa) }
-export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = false) {
+export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = false, maxMs = 40000) {
   // w = giro (rad/s): wx, wy deitados (segue/puxa e rolar), wz em pé (efeito lateral)
   const b = bolas0.map((o) => ({ n: o.n, x: o.x, y: o.y, fora: o.fora, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0 }));
   const branca = b.find((o) => o.n === 0);
@@ -109,12 +114,17 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
   const sons = [];
   const som = (k, v) => comQuadros && sons.push({ q: quadros.length, k, v: Math.min(1, v / VMAX) });
   const foto = () => quadros.push(b.map((o) => [o.x, o.y, o.fora]));
-  const maxPassos = 40 / DT;
+  const maxPassos = maxMs / 1000 / DT;
   const limiteDeslize = 3.5 * DESLIZA * DT;
   let passo = 0;
   for (; passo < maxPassos; passo++) {
     if (comQuadros && passo % QUADRO === 0) foto();
-    for (const o of b) if (!o.fora) { o.x += o.vx * DT; o.y += o.vy * DT; }
+    // bola rápida anda em passos menores (no máximo 0,4 raio): sem isso um corte fino atravessava a bola
+    let v2max = 0;
+    for (const o of b) if (!o.fora) { const v2 = o.vx * o.vx + o.vy * o.vy; if (v2 > v2max) v2max = v2; }
+    const sub = Math.ceil((Math.sqrt(v2max) * DT) / (R * 0.4)) || 1;
+    for (let k = 0; k < sub; k++) {
+    for (const o of b) if (!o.fora) { o.x += (o.vx * DT) / sub; o.y += (o.vy * DT) / sub; }
     // bola com bola: troca só a velocidade (bolas lisas); o giro fica, e é ele que faz a branca seguir ou voltar
     for (let i = 0; i < b.length; i++) {
       const p = b[i];
@@ -138,16 +148,20 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         p.vx -= imp * nx; p.vy -= imp * ny;
         q.vx += imp * nx; q.vy += imp * ny;
         som('b', vrel);
-        if ((p.n === 0 || q.n === 0) && ev.primeiro === null) ev.primeiro = p.n === 0 ? q.n : p.n;
+        if ((p.n === 0 || q.n === 0) && ev.primeiro === null) {
+          ev.primeiro = p.n === 0 ? q.n : p.n;
+          ev.toque = { x: branca.x, y: branca.y }; // onde a branca estava ao bater (a mira desenha a bola fantasma aqui)
+        }
       }
     }
     // tabelas (bola longe da borda não encosta em nenhuma)
     for (const o of b) {
       if (o.fora || (o.x > R && o.x < W - R && o.y > R && o.y < H - R)) continue;
-      for (const [[ax, ay], [bx, by], e] of SEGMENTOS) {
+      for (const [[ax, ay], [bx, by], e, ponta] of SEGMENTOS) {
         const sx = bx - ax;
         const sy = by - ay;
         let t = ((o.x - ax) * sx + (o.y - ay) * sy) / (sx * sx + sy * sy);
+        if ((ponta === 0 && t < 0) || (ponta === 1 && t > 1)) continue;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const px = o.x - (ax + sx * t);
         const py = o.y - (ay + sy * t);
@@ -193,6 +207,7 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
           break;
         }
       }
+    }
     }
     // pano: desliza (atrito forte, muda o giro) até rolar; rolando, freia devagar
     let parado = true;

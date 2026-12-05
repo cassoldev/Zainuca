@@ -132,20 +132,21 @@ function avisarMira() {
   if (miraTimer) return;
   miraTimer = setTimeout(() => {
     miraTimer = null;
-    if (podeJogar()) mirar({ dx: mira.dx, dy: mira.dy, forca, x: branca().x, y: branca().y });
+    if (podeJogar()) mirar({ dx: mira.dx, dy: mira.dy, forca, ex: efeito.x, ey: efeito.y, x: branca().x, y: branca().y });
   }, 60);
 }
 function lugarDaBranca(p) {
   const maxX = v.cozinha ? CABECA : W - R;
   return { x: Math.min(maxX, Math.max(R, p.x)), y: Math.min(H - R, Math.max(R, p.y)), fora: false, n: 0 };
 }
-function girar(graus) {
+function girar(graus, base = mira) {
   const a = (graus * Math.PI) / 180;
   const c = Math.cos(a);
   const s = Math.sin(a);
-  mira = { dx: mira.dx * c - mira.dy * s, dy: mira.dx * s + mira.dy * c };
+  mira = { dx: base.dx * c - base.dy * s, dy: base.dx * s + base.dy * c };
   avisarMira();
 }
+const FINO = 0.03; // graus por px arrastado de lado enquanto puxa (100 px = 3 graus)
 function mudarForca(f) {
   forca = Math.min(1, Math.max(0, f));
   el.puxado.style.height = forca * 100 + '%';
@@ -176,16 +177,26 @@ function ligarEntrada() {
     }
     if (c.fora) return;
     // clicar e arrastar para trás: o clique mira, a distância puxada é a força
-    if (Math.hypot(p.x - c.x, p.y - c.y) > R * 2) apontar(p);
+    // mira ajustada na roda ou nas setas fica: o clique só começa a puxar
+    if (!travada && Math.hypot(p.x - c.x, p.y - c.y) > R * 2) apontar(p);
     travada = true;
-    puxe = { ...p, id: e.pointerId }; // outro dedo/ponteiro não mexe na força
+    puxe = { ...p, id: e.pointerId, mira }; // outro dedo/ponteiro não mexe na força
     cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!v) return;
     const p = pos(e);
     if (arrastando) { previa = lugarDaBranca(p); return; }
-    if (puxe) { if (e.pointerId !== puxe.id) return; mudarForca(-((p.x - puxe.x) * mira.dx + (p.y - puxe.y) * mira.dy) / PUXE_MAX); return; }
+    if (puxe) {
+      if (e.pointerId !== puxe.id) return;
+      // para trás = força; para o lado = ajuste fino da mira (a mão leva a ponta de trás do taco)
+      const m0 = puxe.mira;
+      const ddx = p.x - puxe.x;
+      const ddy = p.y - puxe.y;
+      mudarForca(-(ddx * m0.dx + ddy * m0.dy) / PUXE_MAX);
+      girar(-(ddx * -m0.dy + ddy * m0.dx) * FINO, m0);
+      return;
+    }
     if (podeJogar() && !v.bolas[0].fora && (e.buttons || (e.pointerType === 'mouse' && !travada))) apontar(p);
   });
   const soltar = (e) => {
@@ -201,6 +212,13 @@ function ligarEntrada() {
     if (podeJogar()) agir({ t: 'colocar', x: previa.x, y: previa.y });
   };
   cv.addEventListener('pointerup', soltar);
+  // roda do mouse: ajuste fino (0,1 grau; com Shift, 1 grau)
+  cv.addEventListener('wheel', (e) => {
+    if (!podeJogar() || puxe) return;
+    e.preventDefault();
+    travada = true;
+    girar(Math.sign(e.deltaY) * (e.shiftKey ? 1 : 0.1));
+  }, { passive: false });
   cv.addEventListener('pointercancel', soltar);
 
   // Força: puxa o taco para baixo e solta.
@@ -234,12 +252,14 @@ function ligarEntrada() {
     efeito = { x, y: -y }; // em cima = segue (+), embaixo = puxa (−)
     el.ponto.style.left = 50 + x * 50 + '%';
     el.ponto.style.top = 50 + y * 50 + '%';
+    avisarMira();
   });
 }
 document.addEventListener('keydown', (e) => {
   if (!el || !podeJogar() || e.target.closest?.('input, select, dialog')) return;
   if (e.key === 'Escape' && puxe) { puxe = null; mudarForca(0); travada = false; return; } // desiste da tacada
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    travada = true;
     girar((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 2 : 0.25));
     e.preventDefault();
   }
@@ -295,11 +315,11 @@ function quadro(agora) {
     }
   }
   if (minha && !arrastando && !c.fora) {
-    guia(ctx, c, mira, bolas);
+    guia(ctx, c, mira, bolas, 0.6, forca, efeito.x, efeito.y);
     taco(ctx, c, mira, forca);
   } else if (!anim && remota && v.fase === 'mira') {
     const rc = { x: remota.x, y: remota.y };
-    guia(ctx, rc, remota, bolas, 0.35);
+    guia(ctx, rc, remota, bolas, 0.35, remota.forca, remota.ex ?? 0, remota.ey ?? 0);
     taco(ctx, rc, remota, remota.forca);
   }
 }
@@ -337,47 +357,70 @@ function bola(ctx, x, y, n) {
   ctx.restore();
 }
 
-// Linha de mira até o primeiro toque, bola fantasma e para onde cada bola sai.
-function guia(ctx, c, d, bolas, alfa = 0.6) {
-  let tMin = Infinity;
-  let alvo = null;
-  for (const b of bolas) {
-    if (b.fora || b.n === 0) continue;
-    const mx = c.x - b.x;
-    const my = c.y - b.y;
-    const bb = mx * d.dx + my * d.dy;
-    const disc = bb * bb - (mx * mx + my * my - 4 * R * R);
-    if (disc < 0) continue;
-    const t = -bb - Math.sqrt(disc);
-    if (t > 0 && t < tMin) { tMin = t; alvo = b; }
+// Mira: roda a mesma física da tacada (com força e efeito) e desenha o começo do que vai acontecer:
+// até a bola fantasma, o caminho da bola acertada e o da branca depois do toque (segue, volta, abre com o efeito).
+let previsto = null;
+function prever(c, d, bolas, f, ex, ey) {
+  const chave = [c.x, c.y, d.dx, d.dy, f, ex, ey].join();
+  if (previsto?.chave === chave && previsto.bolas === bolas) return previsto;
+  const lista = bolas.map((b) => (b.n === 0 ? { n: 0, x: c.x, y: c.y, fora: false } : b));
+  const r = simular(lista, { dx: d.dx, dy: d.dy, forca: f, ex, ey }, true, 2500);
+  previsto = { chave, bolas, r, alvo: r.ev.primeiro === null ? -1 : lista.findIndex((b) => b.n === r.ev.primeiro) };
+  return previsto;
+}
+
+// Caminho de uma bola nos quadros, a partir do quadro k, até andar 'max' px (ou cair).
+function trilha(ctx, quadros, i, k, max) {
+  let [x, y] = quadros[k][i];
+  let andou = 0;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  for (let q = k + 1; q < quadros.length && andou < max; q++) {
+    const [nx, ny, fora] = quadros[q][i];
+    if (fora) break;
+    andou += Math.hypot(nx - x, ny - y);
+    ctx.lineTo(nx, ny);
+    x = nx; y = ny;
   }
-  const tx = d.dx > 0 ? (W - R - c.x) / d.dx : d.dx < 0 ? (R - c.x) / d.dx : Infinity;
-  const ty = d.dy > 0 ? (H - R - c.y) / d.dy : d.dy < 0 ? (R - c.y) / d.dy : Infinity;
-  if (Math.min(tx, ty) < tMin) { tMin = Math.max(0, Math.min(tx, ty)); alvo = null; }
-  const g = { x: c.x + d.dx * tMin, y: c.y + d.dy * tMin };
-  const ok = !alvo || alvoValido(alvo.n);
-  const linha = (a, b2, cor2, w = 1.5) => { ctx.strokeStyle = cor2; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b2.x, b2.y); ctx.stroke(); };
-  ctx.setLineDash([6, 5]);
-  linha(c, g, `rgba(244,239,226,${alfa})`);
-  ctx.setLineDash([]);
-  ctx.strokeStyle = ok ? `rgba(244,239,226,${alfa + 0.2})` : 'rgba(232,90,70,.9)';
+  ctx.stroke();
+}
+
+function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
+  const { r, alvo } = prever(c, d, bolas, f > 0.02 ? f : 0.5, ex, ey);
+  const q = r.quadros;
+  const cor = (a) => `rgba(244,239,226,${a})`;
   ctx.lineWidth = 1.5;
+  if (alvo < 0) { // não acerta bola nenhuma: mostra a branca andando (com as tabelas)
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = cor(alfa);
+    trilha(ctx, q, 0, 0, 380);
+    ctx.setLineDash([]);
+    return;
+  }
+  const g = r.ev.toque;
+  const ok = alvoValido(r.ev.primeiro);
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = cor(alfa);
+  ctx.beginPath();
+  ctx.moveTo(c.x, c.y);
+  ctx.lineTo(g.x, g.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = ok ? cor(alfa + 0.2) : 'rgba(232,90,70,.9)';
   ctx.beginPath();
   ctx.arc(g.x, g.y, R, 0, Math.PI * 2);
   ctx.stroke();
-  if (alvo) {
-    const nx = (alvo.x - g.x) / (2 * R);
-    const ny = (alvo.y - g.y) / (2 * R);
-    linha(alvo, { x: alvo.x + nx * 110, y: alvo.y + ny * 110 }, ok ? `rgba(244,239,226,${alfa + 0.3})` : 'rgba(232,90,70,.8)', 2);
-    const dn = d.dx * nx + d.dy * ny;
-    const tvx = d.dx - nx * dn;
-    const tvy = d.dy - ny * dn;
-    linha(g, { x: g.x + tvx * 70, y: g.y + tvy * 70 }, `rgba(244,239,226,${alfa * 0.5})`);
-  } else {
-    const rx = tx < ty ? -d.dx : d.dx;
-    const ry = tx < ty ? d.dy : -d.dy;
-    linha(g, { x: g.x + rx * 60, y: g.y + ry * 60 }, `rgba(244,239,226,${alfa * 0.5})`);
-  }
+  // quadro em que a bola acertada começa a andar
+  const [ax, ay] = q[0][alvo];
+  let k = q.findIndex((qq) => qq[alvo][0] !== ax || qq[alvo][1] !== ay);
+  if (k < 1) k = q.length - 1;
+  k -= 1;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = ok ? cor(alfa + 0.3) : 'rgba(232,90,70,.8)';
+  trilha(ctx, q, alvo, k, 130);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = cor(alfa * 0.6);
+  trilha(ctx, q, 0, k, 150);
 }
 
 function alvoValido(n) {

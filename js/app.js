@@ -135,7 +135,8 @@ function aoReceber(conn, m) {
 // Mira ao vivo: quem está na vez manda, o anfitrião repassa aos outros (não entra no estado).
 function repassarMira(seat, m) {
   if (!sala?.estado || sala.estado.vez !== seat || ![m.dx, m.dy, m.forca, m.x, m.y].every(Number.isFinite)) return;
-  const msg = { t: 'mira', seat, dx: m.dx, dy: m.dy, forca: m.forca, x: m.x, y: m.y };
+  const efeito = (n) => (Number.isFinite(n) ? Math.max(-0.8, Math.min(0.8, n)) : 0);
+  const msg = { t: 'mira', seat, dx: m.dx, dy: m.dy, forca: m.forca, ex: efeito(m.ex), ey: efeito(m.ey), x: m.x, y: m.y };
   if (seat !== seatHost()) Mesa.miraRemota(msg);
   sala.jogadores.forEach((p, i) => i !== seat && p.conn?.open && p.conn.send(msg));
 }
@@ -382,7 +383,7 @@ const AJUDA = `
   <p>Depois da saída, quem encaçapar primeiro fica com aquele grupo: <b>lisas</b> (1 a 7) ou <b>listradas</b> (9 a 15). Derrube todas as suas e depois a 8. Acertou uma bola sua, joga de novo.</p>
   <ul>
     <li><b>Tacar:</b> clique (ou toque) para onde quer mirar, arraste para trás e solte. Quanto mais puxa, mais forte. Voltar até o ponto do clique ou apertar Esc desiste.</li>
-    <li><b>Ajuste fino:</b> as setas ← → giram a mira (Shift gira mais). A barra da direita também dá a força: puxe o taco para baixo e solte. No teclado: foco na barra, ↓ ↑ e Enter.</li>
+    <li><b>Ajuste fino:</b> enquanto puxa, arraste para o lado e a mira gira devagar. A roda do mouse e as setas ← → também giram (Shift gira mais). A linha da mira já mostra o caminho com a força e o efeito escolhidos. A barra da direita também dá a força: puxe o taco para baixo e solte. No teclado: foco na barra, ↓ ↑ e Enter.</li>
     <li><b>Efeito:</b> toque na bolinha branca. Em cima a branca segue, embaixo ela volta, nos lados muda a saída da tabela.</li>
     <li><b>Bola na mão:</b> arraste a branca para onde quiser. Na saída, só atrás da linha.</li>
   </ul>
