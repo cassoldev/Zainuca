@@ -87,18 +87,20 @@ function criarSala(tentativa = 0) {
 }
 
 const seatDe = (p) => sala.jogadores.indexOf(p);
+// os assentos mudam ao montar os times, então o anfitrião nem sempre é o 0
+const seatHost = () => sala.jogadores.findIndex((p) => p.key === 'host');
 const nomesSala = () => sala.jogadores.map((p) => p.nome);
 
 function montar(seat) {
   return {
     codigo: sala.codigo, vagas: sala.vagas, seat, comSenha: !!sala.senha,
-    jogadores: sala.jogadores.map((p) => ({ nome: p.nome, bot: p.bot, offline: !!p.offline })),
+    jogadores: sala.jogadores.map((p) => ({ nome: p.nome, bot: p.bot, offline: !!p.offline, host: p.key === 'host', time: p.time ?? null })),
     vista: sala.estado, // sinuca não tem informação escondida: todos veem a mesma mesa
   };
 }
 
 function sync() {
-  render(montar(0));
+  render(montar(seatHost()));
   sala.jogadores.forEach((p, i) => p.conn?.open && p.conn.send({ t: 'estado', e: montar(i) }));
 }
 
@@ -134,7 +136,7 @@ function aoReceber(conn, m) {
 function repassarMira(seat, m) {
   if (!sala?.estado || sala.estado.vez !== seat || ![m.dx, m.dy, m.forca, m.x, m.y].every(Number.isFinite)) return;
   const msg = { t: 'mira', seat, dx: m.dx, dy: m.dy, forca: m.forca, x: m.x, y: m.y };
-  if (seat !== 0) Mesa.miraRemota(msg);
+  if (seat !== seatHost()) Mesa.miraRemota(msg);
   sala.jogadores.forEach((p, i) => i !== seat && p.conn?.open && p.conn.send(msg));
 }
 
@@ -162,7 +164,7 @@ function vigiarOffline() {
 function aplicar(seat, a) {
   const erro = J.agir(sala.estado, seat, a, nomesSala());
   if (erro) {
-    if (seat === 0) { aviso(erro); Mesa.liberar(); }
+    if (seat === seatHost()) { aviso(erro); Mesa.liberar(); }
     else sala.jogadores[seat].conn?.send({ t: 'erro', msg: erro });
     return;
   }
@@ -197,8 +199,16 @@ function acaoHost(a) {
   } else if (a.startsWith('tirar:')) {
     const i = Number(a.slice(6));
     if (sala.jogadores[i]?.bot && !sala.estado) sala.jogadores.splice(i, 1);
+  } else if (a.startsWith('time:')) {
+    const [, i, t] = a.split(':');
+    const p = sala.jogadores[Number(i)];
+    if (p && !sala.estado) p.time = t === '' ? null : Number(t);
   } else if (a === 'iniciar' || a === 'de-novo') {
     if (sala.jogadores.length !== sala.vagas) return aviso('Complete as vagas com jogadores ou bots.');
+    if (a === 'iniciar' && sala.vagas === 4) {
+      const erro = montarTimes();
+      if (erro) return aviso(erro);
+    }
     sala.estado = J.novo(sala.vagas);
     // quem quebra alterna a cada partida
     sala.quebra = a === 'de-novo' ? ((sala.quebra ?? 0) + 1) % sala.vagas : 0;
@@ -208,6 +218,17 @@ function acaoHost(a) {
     return andar();
   }
   sync();
+}
+
+// Duplas: assentos 0 e 2 são o Time 1, 1 e 3 o Time 2. Quem ficou sem time é sorteado nas vagas que sobraram.
+function montarTimes() {
+  const js = sala.jogadores;
+  const times = [js.filter((p) => p.time === 0), js.filter((p) => p.time === 1)];
+  if (times.some((t) => t.length > 2)) return 'Cada time tem só 2 jogadores. Mude alguém de time.';
+  const livres = js.filter((p) => p.time == null).sort(() => Math.random() - 0.5);
+  for (const t of times) while (t.length < 2) t.push(livres.pop());
+  for (const t of times) if (Math.random() < 0.5) t.reverse();
+  sala.jogadores = [times[0][0], times[1][0], times[0][1], times[1][1]];
 }
 
 // ---------- convidado ----------
@@ -303,16 +324,24 @@ function render(e) {
 }
 
 const linkConvite = (e) => `${location.origin}${location.pathname}?sala=${e.codigo}`;
-const dupla = (e, i) => (e.vagas === 4 ? `<small>Dupla ${i % 2 ? 'B' : 'A'}</small>` : '');
+const NOMES_TIME = ['Aleatório', 'Time 1', 'Time 2'];
+// Antes da partida: o anfitrião escolhe o time de cada um; os outros só veem a escolha.
+function escolhaTime(e, i, souHost) {
+  if (e.vagas !== 4) return '';
+  const t = e.jogadores[i]?.time;
+  if (!souHost) return `<small>${NOMES_TIME[t == null ? 0 : t + 1]}</small>`;
+  const opcao = (v, rot) => `<option value="${v}"${String(t ?? '') === v ? ' selected' : ''}>${rot}</option>`;
+  return `<select class="time-sel" data-time="${i}" aria-label="Time de ${esc(e.jogadores[i].nome)}">${opcao('', 'Aleatório')}${opcao('0', 'Time 1')}${opcao('1', 'Time 2')}</select>`;
+}
 
 function renderLobby(e) {
   mostrar('lobby');
   const souHost = !guest;
   const lugares = Array.from({ length: e.vagas }, (_, i) => {
     const p = e.jogadores[i];
-    if (!p) return `<li class="vago">${dupla(e, i)}<span>Vaga livre</span></li>`;
+    if (!p) return `<li class="vago"><span>Vaga livre</span></li>`;
     const tirar = souHost && p.bot ? `<button class="mini" data-host="tirar:${i}">Tirar</button>` : '';
-    return `<li class="${i === e.seat ? 'eu' : ''}">${dupla(e, i)}<span>${esc(p.nome)}${i === 0 ? ' (anfitrião)' : ''}</span>${tirar}</li>`;
+    return `<li class="${i === e.seat ? 'eu' : ''}"><span>${esc(p.nome)}${p.host ? ' (anfitrião)' : ''}</span>${escolhaTime(e, i, souHost)}${tirar}</li>`;
   }).join('');
   const cheio = e.jogadores.length === e.vagas;
   $('#lobby').innerHTML = `
@@ -324,7 +353,7 @@ function renderLobby(e) {
       ? `<div class="linha">${cheio ? '' : '<button data-host="bot">+ Adicionar bot</button>'}
          <button class="alto" data-host="iniciar" ${cheio ? '' : 'disabled'}>Iniciar partida</button></div>`
       : '<p class="status">Aguardando o anfitrião iniciar…</p>'}
-    ${e.vagas === 4 ? '<p class="dica">A vez gira 1, 2, 3, 4: parceiros jogam alternados com os adversários.</p>' : ''}`;
+    ${e.vagas === 4 ? '<p class="dica">Escolha o time de cada um. Quem ficar em Aleatório é sorteado. Na mesa a vez alterna entre os times.</p>' : ''}`;
 }
 
 function renderJogo(e) {
@@ -338,8 +367,8 @@ function renderJogo(e) {
       <div id="mesa"></div>
       <div id="fim" class="linha centro"></div>`;
     Mesa.montar($('#mesa'), {
-      agir: (a) => (guest ? enviar({ t: 'agir', a }) : aplicar(0, a)),
-      mirar: (m) => (guest ? enviar({ t: 'mira', ...m }) : repassarMira(0, m)),
+      agir: (a) => (guest ? enviar({ t: 'agir', a }) : aplicar(seatHost(), a)),
+      mirar: (m) => (guest ? enviar({ t: 'mira', ...m }) : repassarMira(seatHost(), m)),
     });
   }
   const nomes = e.jogadores.map((p) => p.nome + (p.offline ? ' (offline)' : ''));
@@ -360,6 +389,11 @@ const AJUDA = `
   <p><b>Faltas</b> (o adversário fica com a bola na mão e quem errou <b>paga uma bola</b>: sai da mesa a bola de menor número do adversário, como se ele tivesse encaçapado; com a mesa aberta, fica devendo e paga quando os grupos forem definidos): branca na caçapa; não tocar em nenhuma bola; tocar primeiro numa bola do outro grupo ou na 8 antes da hora; nenhuma bola encostar na tabela depois do toque.</p>
   <p><b>Perde</b> quem derrubar a 8 antes de limpar o grupo, ou com falta. A 8 que cai na saída volta para a marca. Não precisa cantar a caçapa.</p>
   <p><b>Duplas:</b> jogadores 1 e 3 contra 2 e 4; a vez gira 1, 2, 3, 4.</p>`;
+
+document.addEventListener('change', (ev) => {
+  const sel = ev.target.closest('select[data-time]');
+  if (sel && sala) acaoHost(`time:${sel.dataset.time}:${sel.value}`);
+});
 
 document.addEventListener('click', async (ev) => {
   const alvo = ev.target.closest('button');

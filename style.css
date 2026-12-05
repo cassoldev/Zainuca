@@ -136,3 +136,4 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 }
 #fim { background: none; }
 #fim:empty { display: none; }
+.time-sel { min-height: 34px; padding: 4px 8px; font-size: .9rem; }
