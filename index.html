@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sinuca da ZAI</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1">
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <dialog id="painel"></dialog>
+  <dialog id="senha-dlg">
+    <form method="dialog">
+      <h3>Sala com senha</h3>
+      <p id="senha-msg"></p>
+      <label class="campo">Senha <input id="senha-dig" type="password" autocomplete="off"></label>
+      <div class="linha"><button class="alto" value="ok">Entrar na sala</button><button type="button" id="senha-cancelar">Cancelar</button></div>
+    </form>
+  </dialog>
+  <div id="aviso" role="alert" hidden></div>
+  <div id="offline" hidden>Conexão perdida. Reconectando…</div>
+
+  <main id="home" hidden>
+    <h1>Sinuca da <span>ZAI</span></h1>
+    <p id="convite" class="lema"></p>
+    <p class="lema">Bola 8 com os amigos da Zai: 1 contra 1 ou em duplas.</p>
+    <label class="campo">Seu nome <input id="nome" maxlength="16" autocomplete="nickname"></label>
+    <div class="duas">
+      <form id="form-criar" class="bloco">
+        <h2>Criar sala</h2>
+        <label class="campo">Jogadores <select id="vagas-sel"><option value="2">2 jogadores</option><option value="4">4 jogadores (duplas)</option></select></label>
+        <label class="campo">Senha (opcional) <input id="senha" type="password" autocomplete="off"></label>
+        <button class="alto">Criar sala</button>
+      </form>
+      <form id="form-entrar" class="bloco">
+        <h2>Entrar numa sala</h2>
+        <label class="campo">Código <input id="codigo" maxlength="8" autocapitalize="characters" autocomplete="off"></label>
+        <label class="campo">Senha (se tiver) <input id="senha-entrar" type="password" autocomplete="off"></label>
+        <button>Entrar</button>
+      </form>
+    </div>
+  </main>
+
+  <main id="lobby" hidden></main>
+  <main id="jogo" hidden></main>
+
+  <script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
