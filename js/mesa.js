@@ -192,7 +192,8 @@ function ligarEntrada() {
     if (puxe) {
       if (e.pointerId !== puxe.id) return;
       puxe = null;
-      if (e.type === 'pointerup') tacar(); else mudarForca(0); // puxou nada: só fica com a mira travada
+      if (e.type === 'pointerup' && forca >= 0.02) tacar();
+      else { mudarForca(0); travada = false; } // desistiu: a mira volta a seguir o mouse
       return;
     }
     if (!arrastando) return;
@@ -237,7 +238,7 @@ function ligarEntrada() {
 }
 document.addEventListener('keydown', (e) => {
   if (!el || !podeJogar() || e.target.closest?.('input, select, dialog')) return;
-  if (e.key === 'Escape' && puxe) { puxe = null; mudarForca(0); return; } // desiste da tacada
+  if (e.key === 'Escape' && puxe) { puxe = null; mudarForca(0); travada = false; return; } // desiste da tacada
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     girar((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 2 : 0.25));
     e.preventDefault();
