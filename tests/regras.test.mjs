@@ -81,29 +81,29 @@ test('bot joga uma partida inteira sem travar', () => {
   assert.equal(s.fase, 'fim', 'não terminou em 400 jogadas');
 });
 
-test('falta paga uma bola do grupo de volta para a marca do pé', () => {
-  const s = estado([bola(0, 950, 450), bola(3, 500, 100), { n: 2, x: 0, y: 0, fora: true }, bola(8, 300, 300), bola(12, 100, 400)], { grupos: ['lisas', 'listradas'] });
+test('falta paga uma bola: a de menor número do adversário sai da mesa', () => {
+  const s = estado([bola(0, 950, 450), bola(3, 500, 100), bola(8, 300, 300), bola(12, 100, 400), bola(10, 200, 50)], { grupos: ['lisas', 'listradas'] });
   agir(s, 0, { t: 'tacar', dx: 0.7071, dy: 0.7071, forca: 0.5, ex: 0, ey: 0 });
   assert.equal(s.vez, 1);
-  const dois = s.bolas.find((b) => b.n === 2);
-  assert.equal(dois.fora, false);
-  assert.equal(dois.y, H / 2);
+  assert.equal(s.bolas.find((b) => b.n === 10).fora, true);
+  assert.equal(s.bolas.find((b) => b.n === 12).fora, false);
   assert.equal(s.divida[0], 0);
-  assert.match(s.msg, /pagou a 2/);
+  assert.match(s.msg, /a 10 saiu da mesa/);
 });
 
-test('sem bola para pagar fica devendo e paga ao encaçapar', () => {
-  const s = estado([bola(0, 950, 450), bola(3, 900, 100), bola(5, 200, 100), bola(8, 300, 300), bola(12, 100, 400)], { grupos: ['lisas', 'listradas'] });
+test('mesa aberta: fica devendo e paga quando os grupos saem', () => {
+  const s = estado([bola(0, 950, 450), bola(3, 900, 100), bola(5, 200, 100), bola(8, 300, 300), bola(12, 100, 400), bola(9, 150, 60)]);
   agir(s, 0, { t: 'tacar', dx: 0.7071, dy: 0.7071, forca: 0.5, ex: 0, ey: 0 });
   assert.equal(s.divida[0], 1);
   assert.match(s.msg, /fica devendo 1 bola/);
-  // vez volta ao jogador 0, que encaçapa a 3: ela volta para a mesa como pagamento
-  Object.assign(s, { vez: 0, bolaNaMao: false });
+  // jogador 1 encaçapa a 3 e fica com as lisas: a dívida do 0 é paga com a menor lisa (5)
+  Object.assign(s, { bolaNaMao: false });
   Object.assign(s.bolas[0], { x: 750, y: 375, fora: false });
   Object.assign(s.bolas.find((b) => b.n === 3), { x: 900, y: 450 });
   const d = Math.hypot(250, 125);
-  agir(s, 0, { t: 'tacar', dx: 250 / d, dy: 125 / d, forca: 0.5, ex: 0, ey: 0 });
+  agir(s, 1, { t: 'tacar', dx: 250 / d, dy: 125 / d, forca: 0.5, ex: 0, ey: 0 });
+  assert.deepEqual(s.grupos, ['listradas', 'lisas']);
   assert.equal(s.divida[0], 0);
-  assert.equal(s.bolas.find((b) => b.n === 3).fora, false);
-  assert.match(s.msg, /pagou a 3/);
+  assert.equal(s.bolas.find((b) => b.n === 5).fora, true);
+  assert.match(s.msg, /a 5 saiu da mesa/);
 });

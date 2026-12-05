@@ -56,6 +56,7 @@ export function agir(s, seat, a, nomes = []) {
 function julgar(s, seat, antes, ev, nomes) {
   const t = timeDe(seat);
   const quemJoga = nomes[seat] ?? `Jogador ${seat + 1}`;
+  const nomeTime = (tt) => (s.n === 4 ? `${nomes[tt] ?? 'Jogador ' + (tt + 1)} e ${nomes[tt + 2] ?? 'Jogador ' + (tt + 3)}` : nomes[tt] ?? `Jogador ${tt + 1}`);
   const meu = s.grupos[t];
   const restavam = meu ? restam(antes, meu) : null;
   const caidas = ev.cacapadas.filter((n) => n !== 0 && n !== 8);
@@ -90,19 +91,25 @@ function julgar(s, seat, antes, ev, nomes) {
   const ditas = caidas.length ? `Caiu: ${caidas.join(', ')}. ` : '';
   const proximo = (s.vez + 1) % s.n;
   const proxNome = nomes[proximo] ?? `Jogador ${proximo + 1}`;
-  // Castigo (regra da mesa do usuário): cada falta paga uma bola do próprio grupo de volta para a mesa.
-  // Sem bola para pagar (nada encaçapado ou mesa aberta), fica devendo e paga quando encaçapar.
+  // Castigo (regra da mesa do usuário): cada falta paga uma bola ao adversário, que tem encaçapada
+  // a bola de menor número do grupo dele. Mesa aberta (adversário sem grupo): fica devendo até os grupos saírem.
   if (falta) s.divida[t] += 1;
-  const pagas = [];
-  while (s.divida[t] > 0 && g) {
-    const b = s.bolas.filter((x) => x.fora && grupoDe(x.n) === g).sort((a, c) => a.n - c.n)[0];
-    if (!b) break;
-    recolocar(s, b.n);
-    pagas.push(b.n);
-    s.divida[t] -= 1;
+  let castigo = '';
+  for (const devedor of [t, 1 - t]) {
+    const g2 = s.grupos[1 - devedor];
+    const pagas = [];
+    while (s.divida[devedor] > 0 && g2) {
+      const b = s.bolas.filter((x) => !x.fora && grupoDe(x.n) === g2).sort((a, c) => a.n - c.n)[0];
+      if (!b) break; // adversário já limpou o grupo: não há o que pagar
+      b.fora = true;
+      pagas.push(b.n);
+      s.divida[devedor] -= 1;
+    }
+    if (g2 && !restam(s.bolas, g2)) s.divida[devedor] = 0; // adversário limpou o grupo: dívida some
+    const quem = devedor === t ? quemJoga : nomeTime(devedor);
+    if (pagas.length) castigo += ` ${quem} pagou: a ${pagas.join(' e a ')} saiu da mesa.`;
+    if (s.divida[devedor] && devedor === t) castigo += ` ${quem} fica devendo ${s.divida[devedor]} bola${s.divida[devedor] > 1 ? 's' : ''}.`;
   }
-  const castigo = (pagas.length ? ` ${quemJoga} pagou a ${pagas.join(' e a ')}.` : '')
-    + (s.divida[t] ? ` ${quemJoga} fica devendo ${s.divida[t]} bola${s.divida[t] > 1 ? 's' : ''}.` : '');
   if (falta) {
     s.cozinha = s.abertura; // falta na saída: bola na mão atrás da linha
     s.vez = proximo;
