@@ -7,6 +7,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const idPeer = (codigo) => 'sinucazai-' + codigo;
 const NOMES_BOT = ['Beto', 'Cida', 'Zé', 'Nina', 'Tião'];
+const MAX_ESPECTADORES = 6;
 const OFFLINE_MS = 3 * 60 * 1000; // igual ao Carteado: 3 min fora e o assento vira bot
 const rand = (n) => Math.floor(Math.random() * n);
 
@@ -71,6 +72,7 @@ function criarSala(tentativa = 0) {
     sala = {
       codigo, vagas: Number($('#vagas-sel').value), senha: $('#senha').value, estado: null, timer: null,
       jogadores: [{ nome, key: 'host', conn: null, bot: false }],
+      espectadores: [], // só assistem: recebem o estado, não mandam ação nem mira
     };
     p.on('connection', (conn) => conn.on('data', (m) => aoReceber(conn, m)).on('close', () => aoFechar(conn)));
     sala.vigia = setInterval(vigiarOffline, 15000);
@@ -95,6 +97,7 @@ function montar(seat) {
   return {
     codigo: sala.codigo, vagas: sala.vagas, seat, comSenha: !!sala.senha,
     jogadores: sala.jogadores.map((p) => ({ nome: p.nome, bot: p.bot, offline: !!p.offline, host: p.key === 'host', time: p.time ?? null })),
+    espectadores: sala.espectadores.map((p) => p.nome),
     vista: sala.estado, // sinuca não tem informação escondida: todos veem a mesma mesa
   };
 }
@@ -102,6 +105,8 @@ function montar(seat) {
 function sync() {
   render(montar(seatHost()));
   sala.jogadores.forEach((p, i) => p.conn?.open && p.conn.send({ t: 'estado', e: montar(i) }));
+  const vista = montar(-1); // assento -1: assistindo
+  sala.espectadores.forEach((p) => p.conn.open && p.conn.send({ t: 'estado', e: vista }));
 }
 
 function recusar(conn, msg, pedirSenha = false) {
@@ -118,15 +123,23 @@ function aoReceber(conn, m) {
       if (sala.senha && m.senha !== sala.senha) {
         return recusar(conn, m.senha ? 'Senha incorreta.' : 'Esta sala tem senha.', true);
       }
-      if (sala.estado) return recusar(conn, 'A partida já começou.');
-      if (sala.jogadores.length >= sala.vagas) return recusar(conn, 'Sala cheia.');
+      // partida começada ou mesa cheia: entra para assistir
+      if (sala.estado || sala.jogadores.length >= sala.vagas) {
+        if (sala.espectadores.length >= MAX_ESPECTADORES) return recusar(conn, 'Sala cheia, até para assistir.');
+        sala.espectadores = sala.espectadores.filter((x) => x.key !== m.key);
+        sala.espectadores.push({ nome: limpar(m.nome), key: m.key, conn });
+        return sync();
+      }
       p = { nome: limpar(m.nome), key: m.key, conn, bot: false };
       sala.jogadores.push(p);
     }
     return sync();
   }
   const p = sala.jogadores.find((x) => x.conn === conn);
-  if (!p) return;
+  if (!p) { // espectador: só pode sair
+    if (m.t === 'sair') tirarEspectador(conn);
+    return;
+  }
   if (m.t === 'agir') aplicar(seatDe(p), m.a);
   if (m.t === 'mira') repassarMira(seatDe(p), m);
   if (m.t === 'sair') { sala.jogadores.splice(seatDe(p), 1); sync(); }
@@ -139,11 +152,19 @@ function repassarMira(seat, m) {
   const msg = { t: 'mira', seat, dx: m.dx, dy: m.dy, forca: m.forca, ex: efeito(m.ex), ey: efeito(m.ey), x: m.x, y: m.y };
   if (seat !== seatHost()) Mesa.miraRemota(msg);
   sala.jogadores.forEach((p, i) => i !== seat && p.conn?.open && p.conn.send(msg));
+  sala.espectadores.forEach((p) => p.conn.open && p.conn.send(msg));
+}
+
+function tirarEspectador(conn) {
+  const antes = sala.espectadores.length;
+  sala.espectadores = sala.espectadores.filter((x) => x.conn !== conn);
+  if (sala.espectadores.length !== antes) sync();
 }
 
 function aoFechar(conn) {
-  const p = sala?.jogadores.find((x) => x.conn === conn);
-  if (!p) return;
+  if (!sala) return;
+  const p = sala.jogadores.find((x) => x.conn === conn);
+  if (!p) return tirarEspectador(conn);
   p.conn = null;
   if (sala.estado) p.offline = Date.now();
   else sala.jogadores.splice(seatDe(p), 1);
@@ -335,6 +356,14 @@ function escolhaTime(e, i, souHost) {
   return `<select class="time-sel" data-time="${i}" aria-label="Time de ${esc(e.jogadores[i].nome)}">${opcao('', 'Aleatório')}${opcao('0', 'Time 1')}${opcao('1', 'Time 2')}</select>`;
 }
 
+// Vagas de quem só assiste (quem entra com a mesa cheia ou a partida começada).
+function assistindo(e) {
+  const n = e.espectadores?.length ?? 0;
+  if (!n && e.jogadores.length < e.vagas) return '';
+  const nomes = n ? e.espectadores.map(esc).join(', ') : 'ninguém ainda';
+  return `<p class="dica">Assistindo (${n} de ${MAX_ESPECTADORES}): ${nomes}</p>`;
+}
+
 function renderLobby(e) {
   mostrar('lobby');
   const souHost = !guest;
@@ -350,10 +379,11 @@ function renderLobby(e) {
     <div class="codigo"><small>Código da sala${e.comSenha ? ' (com senha)' : ''}</small><b>${esc(e.codigo)}</b>
       <button data-copiar>Copiar link de convite</button></div>
     <ul class="lugares">${lugares}</ul>
+    ${assistindo(e)}
     ${souHost
       ? `<div class="linha">${cheio ? '' : '<button data-host="bot">+ Adicionar bot</button>'}
          <button class="alto" data-host="iniciar" ${cheio ? '' : 'disabled'}>Iniciar partida</button></div>`
-      : '<p class="status">Aguardando o anfitrião iniciar…</p>'}
+      : `<p class="status">${e.seat < 0 ? 'Você está assistindo. ' : ''}Aguardando o anfitrião iniciar…</p>`}
     ${e.vagas === 4 ? '<p class="dica">Escolha o time de cada um. Quem ficar em Aleatório é sorteado. Na mesa a vez alterna entre os times.</p>' : ''}`;
 }
 
@@ -363,7 +393,7 @@ function renderJogo(e) {
     mostrar('jogo');
     jogo.dataset.montado = '1';
     jogo.innerHTML = `
-      <header><h2><span>Zai</span>nuca <small>${esc(e.codigo)}</small></h2>
+      <header><h2><span>Zai</span>nuca <small>${esc(e.codigo)}${e.seat < 0 ? ', assistindo' : ''}</small></h2>
         <div class="barra"><button class="mini" data-som>${mudo() ? 'Som: off' : 'Som: on'}</button><button class="mini" data-ajuda>Ajuda</button><button class="mini" data-sair>Sair</button></div></header>
       <div id="mesa"></div>
       <div id="fim" class="linha centro"></div>`;
@@ -372,9 +402,10 @@ function renderJogo(e) {
       mirar: (m) => (guest ? enviar({ t: 'mira', ...m }) : repassarMira(seatHost(), m)),
     });
   }
+  jogo.classList.toggle('espectador', e.seat < 0);
   const nomes = e.jogadores.map((p) => p.nome + (p.offline ? ' (offline)' : ''));
   Mesa.atualizar(e.vista, e.seat, nomes);
-  $('#fim').innerHTML = e.vista.fase !== 'fim' ? ''
+  $('#fim').innerHTML = e.vista.fase !== 'fim' ? (e.espectadores?.length ? `<p class="dica">Assistindo: ${e.espectadores.map(esc).join(', ')}</p>` : '')
     : !guest ? '<button class="alto" data-host="de-novo">Jogar de novo</button>' : '<p class="status">Aguardando o anfitrião para jogar de novo.</p>';
 }
 
