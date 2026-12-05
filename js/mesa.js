@@ -161,6 +161,9 @@ function tacar() {
   esperando = true;
   agir({ t: 'tacar', dx: mira.dx, dy: mira.dy, forca, ex: efeito.x, ey: efeito.y });
   mudarForca(0);
+  // cada tacada começa com o efeito no centro
+  efeito = { x: 0, y: 0 };
+  el.ponto.style.left = el.ponto.style.top = '50%';
 }
 
 function ligarEntrada() {
