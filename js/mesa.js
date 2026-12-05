@@ -385,7 +385,8 @@ function trilha(ctx, quadros, i, k, max) {
 }
 
 function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
-  const { r, alvo } = prever(c, d, bolas, f > 0.02 ? f : 0.5, ex, ey);
+  // força fixa na previsão: com a força do puxe, cada % mudava o desenho e a linha tremia enquanto puxava
+  const { r, alvo } = prever(c, d, bolas, 0.5, ex, ey);
   const q = r.quadros;
   const cor = (a) => `rgba(244,239,226,${a})`;
   ctx.lineWidth = 1.5;
@@ -399,7 +400,13 @@ function guia(ctx, c, d, bolas, alfa, f, ex, ey) {
     ctx.setLineDash([]);
     return;
   }
-  const g = r.ev.toque;
+  // ponto do toque pela geometria (exato); o da simulação varia com o tamanho do passo
+  const b0 = bolas.find((b) => b.n === r.ev.primeiro);
+  const mx = c.x - b0.x;
+  const my = c.y - b0.y;
+  const bb = mx * d.dx + my * d.dy;
+  const disc = bb * bb - (mx * mx + my * my - 4 * R * R);
+  const g = disc >= 0 ? { x: c.x + d.dx * (-bb - Math.sqrt(disc)), y: c.y + d.dy * (-bb - Math.sqrt(disc)) } : r.ev.toque;
   const ok = alvoValido(r.ev.primeiro);
   ctx.setLineDash([6, 5]);
   ctx.strokeStyle = cor(alfa);
