@@ -3,27 +3,67 @@
 export const W = 1000; // área de jogo (nariz da tabela a nariz da tabela)
 export const H = 500;
 export const R = 11; // raio da bola (57 mm numa mesa de 2,54 m)
-export const VMAX = 2300; // px/s com força máxima
+export const VMAX = 2600; // px/s com força máxima
 export const DT = 1 / 240;
 export const QUADRO = 4; // 4 passos por quadro = 60 quadros/s
-const ATRITO = 250; // desaceleração rolando (px/s²)
+export const F = 18; // profundidade da tabela
+// 1 m = 394 px (mesa de 2,54 m). g = 3865 px/s².
+const DESLIZA = 0.2 * 3865; // atrito de deslizar (pano x bola)
+const ROLA = 200; // desaceleração rolando (mais que o real para a partida não arrastar)
+const GIRO_Z = 25; // perda do efeito lateral (rad/s²)
 const E_BOLA = 0.95;
 const E_TABELA = 0.74;
-const C = 32; // a tabela para a 32 px do canto
-const S = 24; // meia boca da caçapa do meio
-const F = 18; // profundidade da tabela
+const E_FERRO = 0.55; // bocas das caçapas: a bola chacoalha e perde força
+const ATRITO_TABELA = 0.2;
+const C = 30; // a tabela termina a 30 px do canto: boca de 42 px (quase 2 bolas)
+const S = 22; // meia boca da caçapa do meio
 
-export const CACAPAS = [
-  { x: -8, y: -8, r: 24 }, { x: W / 2, y: -14, r: 20 }, { x: W + 8, y: -8, r: 24 },
-  { x: -8, y: H + 8, r: 24 }, { x: W / 2, y: H + 14, r: 20 }, { x: W + 8, y: H + 8, r: 24 },
+// Caçapa: buraco (borda e) e onde a bola cai (r, com a bola já por cima do buraco).
+// As bocas inclinadas vão do fim da tabela até a borda do buraco; a garganta é mais estreita que a boca.
+function canto(sx, sy) {
+  const K = 2;
+  const e = 19;
+  const sen = 0.72; // garganta = e * 2 * sen
+  const cos = Math.sqrt(1 - sen * sen);
+  const u = Math.sqrt(0.5);
+  const cx = sx < 0 ? -K : W + K;
+  const cy = sy < 0 ? -K : H + K;
+  const ux = -sx * u; // para dentro da mesa
+  const uy = -sy * u;
+  return {
+    x: cx, y: cy, e, r: e - 2,
+    // ponta da boca do lado da tabela horizontal e da vertical
+    bocaV: [cx + e * (cos * ux + sen * -uy * sx * sy), cy + e * (cos * uy + sen * ux * sx * sy)],
+    bocaH: [cx + e * (cos * ux - sen * -uy * sx * sy), cy + e * (cos * uy - sen * ux * sx * sy)],
+  };
+}
+function meio(sy) {
+  const e = 19;
+  const sen = 0.84; // garganta de 32 px
+  const cy = sy < 0 ? -12 : H + 12;
+  const dy = -sy * e * Math.sqrt(1 - sen * sen);
+  return { x: W / 2, y: cy, e, r: e - 3, esq: [W / 2 - e * sen, cy + dy], dir: [W / 2 + e * sen, cy + dy] };
+}
+const [ce, cd, be, bd] = [canto(-1, -1), canto(1, -1), canto(-1, 1), canto(1, 1)];
+const [mc, mb] = [meio(-1), meio(1)];
+export const CACAPAS = [ce, mc, cd, be, mb, bd];
+
+// Tabelas como polígonos: [boca, nariz, nariz, boca, fundo, fundo]. Física: nariz e as duas bocas.
+const cushion = (bA, n0, n1, bB, eixo) => {
+  const p = [bA, n0, n1, bB];
+  if (eixo === 'h') p.push([bB[0], n0[1] < H / 2 ? -F : H + F], [bA[0], n0[1] < H / 2 ? -F : H + F]);
+  else p.push([n0[0] < W / 2 ? -F : W + F, bB[1]], [n0[0] < W / 2 ? -F : W + F, bA[1]]);
+  return p;
+};
+export const TABELAS = [
+  cushion(ce.bocaH, [C, 0], [W / 2 - S, 0], mc.esq, 'h'),
+  cushion(mc.dir, [W / 2 + S, 0], [W - C, 0], cd.bocaH, 'h'),
+  cushion(be.bocaH, [C, H], [W / 2 - S, H], mb.esq, 'h'),
+  cushion(mb.dir, [W / 2 + S, H], [W - C, H], bd.bocaH, 'h'),
+  cushion(ce.bocaV, [0, C], [0, H - C], be.bocaV, 'v'),
+  cushion(cd.bocaV, [W, C], [W, H - C], bd.bocaV, 'v'),
 ];
-
-// Tabelas como polígonos (o primeiro lado é o nariz, os dois inclinados são as bocas das caçapas).
-const cima = [[[C, 0], [W / 2 - S, 0], [W / 2 - S + 4, -F], [C - 10, -F]], [[W / 2 + S, 0], [W - C, 0], [W - C + 10, -F], [W / 2 + S - 4, -F]]];
-const espelhaY = (p) => p.map(([x, y]) => [x, H - y]);
-const lado = [[0, C], [0, H - C], [-F, H - C + 10], [-F, C - 10]];
-export const TABELAS = [...cima, ...cima.map(espelhaY), lado, lado.map(([x, y]) => [W - x, y])];
-const SEGMENTOS = TABELAS.flatMap((p) => [[p[3], p[0]], [p[0], p[1]], [p[1], p[2]]]);
+const SEGMENTOS = TABELAS.flatMap((p) => [[p[0], p[1], E_FERRO], [p[1], p[2], E_TABELA], [p[2], p[3], E_FERRO]]);
 
 export const CABECA = W * 0.25; // linha de saída
 export const PE = { x: W * 0.75, y: H / 2 };
@@ -52,23 +92,30 @@ export function arrumar(rand = Math.random) {
 
 // tacada: { dx, dy (direção unitária), forca 0..1, ex (efeito lateral), ey (+ segue, − puxa) }
 export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = false) {
-  const b = bolas0.map((o) => ({ n: o.n, x: o.x, y: o.y, fora: o.fora, vx: 0, vy: 0 }));
+  // w = giro (rad/s): wx, wy deitados (segue/puxa e rolar), wz em pé (efeito lateral)
+  const b = bolas0.map((o) => ({ n: o.n, x: o.x, y: o.y, fora: o.fora, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0 }));
   const branca = b.find((o) => o.n === 0);
-  branca.vx = dx * forca * VMAX;
-  branca.vy = dy * forca * VMAX;
-  let giro = ex; // efeito lateral: muda o ângulo nas primeiras tabelas
-  let frente = ey; // aplicado no primeiro toque
+  const V = forca * VMAX;
+  branca.vx = dx * V;
+  branca.vy = dy * V;
+  // Taco fora do centro: giro = 5/2 · V · distância / R². ex e ey vêm em fração do raio (até 0,8) e
+  // valem até metade do raio na bola (mais que isso seria tacada em falso). Altura 2/5 do raio = rolar puro.
+  const topo = (2.5 * V * ey * 0.6) / R;
+  branca.wx = -dy * topo;
+  branca.wy = dx * topo;
+  branca.wz = (-2.5 * V * ex * 0.6) / R;
   const ev = { primeiro: null, cacapadas: [], tabela: false };
   const quadros = [];
   const sons = [];
   const som = (k, v) => comQuadros && sons.push({ q: quadros.length, k, v: Math.min(1, v / VMAX) });
   const foto = () => quadros.push(b.map((o) => [o.x, o.y, o.fora]));
   const maxPassos = 40 / DT;
+  const limiteDeslize = 3.5 * DESLIZA * DT;
   let passo = 0;
   for (; passo < maxPassos; passo++) {
     if (comQuadros && passo % QUADRO === 0) foto();
     for (const o of b) if (!o.fora) { o.x += o.vx * DT; o.y += o.vy * DT; }
-    // bola com bola
+    // bola com bola: troca só a velocidade (bolas lisas); o giro fica, e é ele que faz a branca seguir ou voltar
     for (let i = 0; i < b.length; i++) {
       const p = b[i];
       if (p.fora) continue;
@@ -87,26 +134,17 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         p.x -= nx * meio; p.y -= ny * meio;
         q.x += nx * meio; q.y += ny * meio;
         if (vrel <= 0) continue;
-        const vAntes = Math.sqrt(branca.vx * branca.vx + branca.vy * branca.vy);
         const imp = ((1 + E_BOLA) / 2) * vrel;
         p.vx -= imp * nx; p.vy -= imp * ny;
         q.vx += imp * nx; q.vy += imp * ny;
         som('b', vrel);
-        if (p.n === 0 || q.n === 0) {
-          if (ev.primeiro === null) {
-            ev.primeiro = p.n === 0 ? q.n : p.n;
-            // segue (+) ou puxa (−): soma velocidade na direção da tacada
-            branca.vx += dx * frente * vAntes * 0.55;
-            branca.vy += dy * frente * vAntes * 0.55;
-            frente = 0;
-          }
-        }
+        if ((p.n === 0 || q.n === 0) && ev.primeiro === null) ev.primeiro = p.n === 0 ? q.n : p.n;
       }
     }
     // tabelas (bola longe da borda não encosta em nenhuma)
     for (const o of b) {
       if (o.fora || (o.x > R && o.x < W - R && o.y > R && o.y < H - R)) continue;
-      for (const [[ax, ay], [bx, by]] of SEGMENTOS) {
+      for (const [[ax, ay], [bx, by], e] of SEGMENTOS) {
         const sx = bx - ax;
         const sy = by - ay;
         let t = ((o.x - ax) * sx + (o.y - ay) * sy) / (sx * sx + sy * sy);
@@ -122,21 +160,29 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         o.y += ny * (R - d);
         const vn = o.vx * nx + o.vy * ny;
         if (vn >= 0) continue;
-        o.vx -= (1 + E_TABELA) * vn * nx;
-        o.vy -= (1 + E_TABELA) * vn * ny;
-        if (o.n === 0 && giro !== 0) {
-          o.vx += -ny * giro * -vn * 0.35;
-          o.vy += nx * giro * -vn * 0.35;
-          giro *= 0.5;
-        }
+        o.vx -= (1 + e) * vn * nx;
+        o.vy -= (1 + e) * vn * ny;
+        // efeito lateral: o ponto da bola que encosta na tabela escorrega; o atrito muda o ângulo de saída e gasta o giro
+        const tx = -ny;
+        const ty = nx;
+        const escorrega = o.vx * tx + o.vy * ty - R * o.wz;
+        const limite = ATRITO_TABELA * (1 + e) * -vn;
+        let dvt = (-2 / 7) * escorrega;
+        if (dvt > limite) dvt = limite; else if (dvt < -limite) dvt = -limite;
+        o.vx += dvt * tx; o.vy += dvt * ty;
+        o.wz -= (2.5 * dvt) / R;
+        // a tabela bate acima do centro e devolve parte do giro de rolar
+        const rn = (o.wy * nx - o.wx * ny) * R;
+        o.wy -= (1.5 * rn * nx) / R;
+        o.wx += (1.5 * rn * ny) / R;
         if (ev.primeiro !== null) ev.tabela = true;
         som('t', -vn);
       }
     }
-    // caçapas (e rede de segurança para bola que escapou da mesa)
+    // caçapas: cai quando o centro passa da borda do buraco (e rede de segurança para bola que escapou da mesa)
     for (const o of b) {
       if (o.fora || (o.x > 2 * R && o.x < W - 2 * R && o.y > 2 * R && o.y < H - 2 * R)) continue;
-      const fugiu = o.x < -2 * R || o.x > W + 2 * R || o.y < -2 * R || o.y > H + 2 * R;
+      const fugiu = o.x < -2 * R - F || o.x > W + 2 * R + F || o.y < -2 * R - F || o.y > H + 2 * R + F;
       for (const c of CACAPAS) {
         const cx = o.x - c.x;
         const cy = o.y - c.y;
@@ -148,15 +194,33 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         }
       }
     }
-    // atrito
+    // pano: desliza (atrito forte, muda o giro) até rolar; rolando, freia devagar
     let parado = true;
     for (const o of b) {
       if (o.fora) continue;
-      const v = Math.sqrt(o.vx * o.vx + o.vy * o.vy);
-      if (v <= ATRITO * DT) { o.vx = 0; o.vy = 0; continue; }
-      const k = (v - ATRITO * DT) / v;
-      o.vx *= k; o.vy *= k;
-      parado = false;
+      const ux = o.vx - R * o.wy;
+      const uy = o.vy + R * o.wx;
+      const us = Math.sqrt(ux * ux + uy * uy);
+      if (us > limiteDeslize) {
+        const fx = (-DESLIZA * ux) / us;
+        const fy = (-DESLIZA * uy) / us;
+        o.vx += fx * DT; o.vy += fy * DT;
+        o.wx += ((2.5 * fy) / R) * DT;
+        o.wy -= ((2.5 * fx) / R) * DT;
+        parado = false;
+      } else {
+        o.vx -= (2 / 7) * ux;
+        o.vy -= (2 / 7) * uy;
+        const v = Math.sqrt(o.vx * o.vx + o.vy * o.vy);
+        if (v <= ROLA * DT) { o.vx = 0; o.vy = 0; } else {
+          const k = (v - ROLA * DT) / v;
+          o.vx *= k; o.vy *= k;
+          parado = false;
+        }
+        o.wx = -o.vy / R;
+        o.wy = o.vx / R;
+      }
+      if (o.wz > GIRO_Z * DT) o.wz -= GIRO_Z * DT; else if (o.wz < -GIRO_Z * DT) o.wz += GIRO_Z * DT; else o.wz = 0;
     }
     if (parado) break;
   }

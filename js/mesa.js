@@ -1,10 +1,9 @@
 // Mesa: desenho no canvas, mira, força, efeito, bola na mão e animação das tacadas.
-import { W, H, R, CACAPAS, TABELAS, CABECA, PE, simular } from './fisica.js';
+import { W, H, R, F, CACAPAS, TABELAS, CABECA, PE, simular } from './fisica.js';
 import { grupoDe, timeDe, restam } from './regras.js';
 import * as som from './som.js';
 
-const B = 58;
-const F = 18; // profundidade da tabela (igual à fisica.js) // tabela + madeira ao redor da área de jogo
+const B = 58; // tabela + madeira ao redor da área de jogo
 const CW = W + 2 * B;
 const CH = H + 2 * B;
 const ESCALA = 2; // canvas em 2x para ficar nítido
@@ -253,7 +252,13 @@ function quadro(agora) {
   const minha = podeJogar();
   if (minha && v.bolaNaMao && v.cozinha) {
     ctx.fillStyle = 'rgba(255,255,255,.05)';
+    ctx.save(); // sem pintar por cima dos buracos das caçapas
+    ctx.beginPath();
+    ctx.rect(-B, -B, CW, CH);
+    for (const c of CACAPAS) { ctx.moveTo(c.x + c.e + 4, c.y); ctx.arc(c.x, c.y, c.e + 4, 0, Math.PI * 2); }
+    ctx.clip('evenodd');
     ctx.fillRect(0, 0, CABECA, H);
+    ctx.restore();
   }
   for (const b of bolas) if (!b.fora && b.n !== 0) bola(ctx, b.x, b.y, b.n);
   const c = anim ? bolas[0] : branca();
@@ -434,39 +439,48 @@ function desenharFundo() {
   ctx.fillText('ZAI', x0, H + 37.5);
   ctx.fillStyle = '#f6f1e4';
   ctx.fillText('NUCA', x0 + zai, H + 37.5);
-  // faixa escura sob as tabelas: aparece nas bocas das caçapas
-  ctx.fillStyle = '#0f3a27';
-  ctx.fillRect(-F, -F, W + 2 * F, H + 2 * F);
-  // caçapas
-  for (const c of CACAPAS) {
-    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r + 5);
-    g.addColorStop(0, '#000');
-    g.addColorStop(0.75, '#0a0a0a');
-    g.addColorStop(1, '#2b2b2b');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, c.r + 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // pano
+  // pano (entra pelas bocas das caçapas até o buraco)
   const pano = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.62);
   pano.addColorStop(0, '#24805a');
   pano.addColorStop(1, '#19603f');
   ctx.fillStyle = pano;
-  ctx.fillRect(0, 0, W, H);
-  // tabelas
+  ctx.fillRect(-F, -F, W + 2 * F, H + 2 * F);
+  // tabelas: sombra no pano, borracha e o brilho do nariz
   for (const p of TABELAS) {
-    ctx.fillStyle = '#16573a';
-    ctx.beginPath();
-    p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
+    const caminho = () => { ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.45)';
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = '#17593b';
+    caminho();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.08)';
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,.12)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(...p[0]);
-    ctx.lineTo(...p[1]);
+    ctx.moveTo(...p[1]);
+    ctx.lineTo(...p[2]);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,.25)';
+    for (const [a, b] of [[p[0], p[1]], [p[2], p[3]]]) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+  }
+  // caçapas: aro de couro e o buraco fundo
+  for (const c of CACAPAS) {
+    ctx.fillStyle = '#2b1a10';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.e + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.07)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.e);
+    g.addColorStop(0, '#000');
+    g.addColorStop(0.7, '#050505');
+    g.addColorStop(1, '#1c1c1c');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.e, 0, Math.PI * 2);
+    ctx.fill();
   }
   // linha de saída e marca do pé
   ctx.strokeStyle = 'rgba(255,255,255,.13)';
