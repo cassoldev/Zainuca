@@ -109,7 +109,7 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
   branca.wx = -dy * topo;
   branca.wy = dx * topo;
   branca.wz = (-2.5 * V * ex * 0.6) / R;
-  const ev = { primeiro: null, cacapadas: [], tabela: false };
+  const ev = { primeiro: null, cacapadas: [] };
   const quadros = [];
   const sons = [];
   const som = (k, v) => comQuadros && sons.push({ q: quadros.length, k, v: Math.min(1, v / VMAX) });
@@ -189,7 +189,6 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         const rn = (o.wy * nx - o.wx * ny) * R;
         o.wy -= (1.5 * rn * nx) / R;
         o.wx += (1.5 * rn * ny) / R;
-        if (ev.primeiro !== null) ev.tabela = true;
         // onde a branca bate na tabela antes de tocar em bola (a mira para aqui)
         if (o.n === 0 && ev.primeiro === null && !ev.tabelaBranca) ev.tabelaBranca = { x: o.x, y: o.y };
         som('t', -vn);

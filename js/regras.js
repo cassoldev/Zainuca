@@ -67,7 +67,6 @@ function julgar(s, seat, antes, ev, nomes) {
     const alvo = meu ? (restavam === 0 ? 'oito' : meu) : 'aberta';
     const g = ev.primeiro === 8 ? 'oito' : grupoDe(ev.primeiro);
     if (alvo === 'aberta' ? g === 'oito' : g !== alvo) falta = 'a branca tocou primeiro na bola errada';
-    else if (!ev.cacapadas.length && !ev.tabela) falta = 'nenhuma bola bateu na tabela depois do toque';
   }
 
   if (ev.cacapadas.includes(8)) {
