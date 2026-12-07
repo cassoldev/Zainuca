@@ -15,6 +15,7 @@ const E_BOLA = 0.95;
 const E_TABELA = 0.74;
 const E_FERRO = 0.55; // bocas das caçapas: a bola chacoalha e perde força
 const ATRITO_TABELA = 0.2;
+const FUNDO_BOCA = 3; // px além da linha da tabela em que a bola já caiu
 const C = 30; // a tabela termina a 30 px do canto: boca de 42 px (quase 2 bolas)
 const S = 22; // meia boca da caçapa do meio
 
@@ -194,14 +195,21 @@ export function simular(bolas0, { dx, dy, forca, ex = 0, ey = 0 }, comQuadros = 
         som('t', -vn);
       }
     }
-    // caçapas: cai quando o centro passa da borda do buraco (e rede de segurança para bola que escapou da mesa)
+    // caçapas: cai quando o centro passa da borda do buraco, ou fundo na boca
     for (const o of b) {
       if (o.fora || (o.x > 2 * R && o.x < W - 2 * R && o.y > 2 * R && o.y < H - 2 * R)) continue;
-      const fugiu = o.x < -2 * R - F || o.x > W + 2 * R + F || o.y < -2 * R - F || o.y > H + 2 * R + F;
+      // centro passou da linha das tabelas: só dá para chegar aí por uma boca, então já está dentro da caçapa.
+      // Sem isso a bola contornava a boca e saía rolando pela madeira antes de sumir.
+      const alem = Math.max(-o.x, o.x - W, -o.y, o.y - H);
+      let dentro = null;
+      if (alem > FUNDO_BOCA) {
+        let menor = Infinity;
+        for (const c of CACAPAS) { const d2 = (o.x - c.x) ** 2 + (o.y - c.y) ** 2; if (d2 < menor) { menor = d2; dentro = c; } }
+      }
       for (const c of CACAPAS) {
         const cx = o.x - c.x;
         const cy = o.y - c.y;
-        if (fugiu || cx * cx + cy * cy < c.r * c.r) {
+        if (dentro ? c === dentro : cx * cx + cy * cy < c.r * c.r) {
           som('c', Math.sqrt(o.vx * o.vx + o.vy * o.vy) + 600);
           Object.assign(o, { fora: true, vx: 0, vy: 0, x: c.x, y: c.y });
           ev.cacapadas.push(o.n);
