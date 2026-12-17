@@ -81,7 +81,7 @@ function julgar(s, seat, antes, ev, nomes) {
     }
   }
 
-  if (!falta && !s.abertura && !meu && caidas.length) {
+  if (!falta && !meu && caidas.length) {
     s.grupos[t] = grupoDe(caidas[0]);
     s.grupos[1 - t] = outro(s.grupos[t]);
   }

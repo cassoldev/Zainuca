@@ -411,7 +411,7 @@ function renderJogo(e) {
 
 const AJUDA = `
   <h3>Bola 8</h3>
-  <p>Depois da saída, quem encaçapar primeiro fica com aquele grupo: <b>lisas</b> (1 a 7) ou <b>listradas</b> (9 a 15). Derrube todas as suas e depois a 8. Acertou uma bola sua, joga de novo.</p>
+  <p>Quem encaçapar primeiro (já na saída) fica com aquele grupo: <b>lisas</b> (1 a 7) ou <b>listradas</b> (9 a 15). Derrube todas as suas e depois a 8. Acertou uma bola sua, joga de novo.</p>
   <ul>
     <li><b>Tacar:</b> clique (ou toque) para onde quer mirar, arraste para trás e solte. Quanto mais puxa, mais forte. Voltar até o ponto do clique ou apertar Esc desiste.</li>
     <li><b>Ajuste fino:</b> antes de puxar, a roda do mouse e as setas ← → giram a mira devagar (Shift gira mais). Puxando, a mira fica travada. A linha da mira já mostra o caminho com a força e o efeito escolhidos. A barra da direita também dá a força: puxe o taco para baixo e solte. No teclado: foco na barra, ↓ ↑ e Enter.</li>

@@ -107,3 +107,13 @@ test('mesa aberta: fica devendo e paga quando os grupos saem', () => {
   assert.equal(s.bolas.find((b) => b.n === 5).fora, true);
   assert.match(s.msg, /a 5 saiu da mesa/);
 });
+
+test('bola encaçapada na saída já define o grupo de quem quebrou', () => {
+  const s = novo(2);
+  s.bolas = [bola(0, 750, 375), bola(3, 900, 450), bola(12, 100, 100), bola(8, 500, 100)];
+  const d = Math.hypot(250, 125);
+  agir(s, 0, { t: 'tacar', dx: 250 / d, dy: 125 / d, forca: 0.5, ex: 0, ey: 0 });
+  assert.deepEqual(s.grupos, ['lisas', 'listradas']);
+  assert.equal(s.vez, 0);
+  assert.equal(s.abertura, false);
+});
